@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -75,7 +75,6 @@ export default function ListingPageClient({
   const [offerError, setOfferError] = useState("");
 
   const [buyingNow, setBuyingNow] = useState(false);
-  const resumedBuyRef = useRef(false);
   const [buyError, setBuyError] = useState("");
 
   const [listing, setListing] = useState<Listing | null>(null);
@@ -571,73 +570,13 @@ export default function ListingPageClient({
   }
 
 
-  // After login or confirmation, resume the chosen item automatically.
-  // Removing the query flag before calling the cart API prevents repeat bookings.
-  useEffect(() => {
-    if (!listing || !currentUserId || resumedBuyRef.current) return;
-    if (new URLSearchParams(window.location.search).get("buy") !== "1") return;
-    resumedBuyRef.current = true;
-    window.history.replaceState(window.history.state, "", window.location.pathname);
-    void handleBuyNow();
-  }, [listing, currentUserId]);
-
-  async function handleBuyNow() {
-    if (!listing || !listing.seller_id || buyingNow) return;
-
-    try {
-      setBuyingNow(true);
-      setBuyError("");
-
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-
-      if (userError) throw userError;
-
-      if (!user) {
-        router.push(`/login?redirect=${encodeURIComponent(`/listing/${listing.id}?buy=1`)}`);
-        return;
-      }
-
-      if (user.id === listing.seller_id) {
-        throw new Error("Du kan ikke købe din egen annonce.");
-      }
-
-      if (listing.status?.toLowerCase() === "sold") {
-        throw new Error("Varen er solgt.");
-      }
-
-      if (
-        listing.reserved_by ||
-        (listing.status && listing.status.toLowerCase() !== "active")
-      ) {
-        throw new Error("Varen er reserveret.");
-      }
-
-      const { error } = await supabase.from("cart_items").insert({
-        user_id: user.id,
-        listing_id: listing.id,
-      });
-
-      if (error && error.code !== "23505") {
-        throw error;
-      }
-
-      window.dispatchEvent(new Event("equishopper-cart-changed"));
-      router.push("/kurv");
-    } catch (error) {
-      console.error("Kunne ikke lægge varen i kurven:", error);
-      setBuyError(
-        error instanceof Error
-          ? error.message
-          : "Varen kunne ikke lægges i kurven."
-      );
-    } finally {
-      setBuyingNow(false);
-    }
+  function handleBuyNow() {
+    if (!listing || buyingNow || isUnavailable) return;
+    // The checkout chooses between guest, login and signup.
+    // No authentication call on the public listing page.
+    setBuyError("");
+    router.push(`/checkout/start?listing=${encodeURIComponent(listing.id)}`);
   }
-
 
   async function triggerNewOfferEmail({
     conversationId,
