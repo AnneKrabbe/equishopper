@@ -214,11 +214,14 @@ export default function LoginPage() {
                 </p>
 
                 <Link
-                  href={(() => {
-                    const requestedPath = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
-                    const redirect = safeAuthRedirect(requestedPath);
-                    return redirect === "/" ? "/register" : `/register?redirect=${encodeURIComponent(redirect)}`;
-                  })()}
+                  href="/register"
+                  onClick={(event) => {
+                    const redirect = safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect"));
+                    if (redirect !== "/") {
+                      event.preventDefault();
+                      router.push(`/register?redirect=${encodeURIComponent(redirect)}`);
+                    }
+                  }}
                   className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-[#063f32] px-5 py-3.5 font-semibold text-[#063f32] transition hover:bg-[#063f32] hover:text-white"
                 >
                   Opret bruger
