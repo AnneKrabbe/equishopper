@@ -52,6 +52,9 @@ export interface ShipmentRequest {
 
   weight: number;
 
+  /** Actual packed dimensions for DAO C2C bookings (cm). */
+  dimensionsCm?: { length: number; height: number; width: number };
+
   parcelShopId?: string;
 
   reference?: string;
