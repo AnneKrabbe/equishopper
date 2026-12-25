@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { ShipmondoApiError } from "@/lib/shipping/shipmondo";
+import { isDaoDirectEnabled, isDaoDirectConfigured } from "@/lib/shipping/dao-direct";
 import { createShipment } from "@/lib/shipping/shipping-service";
 import type { ShipmentRequest, ShippingProvider } from "@/lib/shipping/types";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -210,7 +211,11 @@ export async function POST(
     // Bekræftelsen skal medsendes ved oprettelse af en NY forsendelse.
     // Eksisterende forsendelser returneres ovenfor uden at oprette en ny.
     const confirmationBody = await request.json().catch(() => null) as
-      | { packageLimitsConfirmed?: unknown }
+      | {
+          packageLimitsConfirmed?: unknown;
+          packedWeightGrams?: unknown;
+          dimensionsCm?: { length?: unknown; height?: unknown; width?: unknown };
+        }
       | null;
 
     if (confirmationBody?.packageLimitsConfirmed !== true) {
@@ -220,12 +225,40 @@ export async function POST(
       );
     }
 
+    const directDao = carrier === "dao" && isDaoDirectEnabled();
+    if (directDao && !isDaoDirectConfigured()) {
+      return NextResponse.json(
+        { error: "Direkte DAO er ikke klar: API-adgang mangler." },
+        { status: 503 },
+      );
+    }
+
     const weightGrams = Number(order.shipping_max_weight_grams);
 
     if (!Number.isFinite(weightGrams) || weightGrams <= 0) {
       return NextResponse.json(
         { error: "Ordren mangler en gyldig pakkevægt." },
         { status: 409 },
+      );
+    }
+
+    // dao's C2C API requires ACTUAL packed dimensions and weight, not
+    // an invented box size or the maximum of the chosen price class.
+    const realWeight = Number(confirmationBody?.packedWeightGrams);
+    const dimensions = {
+      length: Number(confirmationBody?.dimensionsCm?.length),
+      height: Number(confirmationBody?.dimensionsCm?.height),
+      width: Number(confirmationBody?.dimensionsCm?.width),
+    };
+    if (directDao && (
+      !Number.isInteger(realWeight) || realWeight < 1 || realWeight > weightGrams ||
+      [dimensions.length, dimensions.height, dimensions.width].some(
+        (n) => !Number.isInteger(n) || n < 1 || n > 80
+      ) || dimensions.length + 2 * (dimensions.height + dimensions.width) > 240
+    )) {
+      return NextResponse.json(
+        { error: "Angiv pakkens faktiske vægt og mål, så den overholder vægtklassen og DAO's størrelsesgrænser." },
+        { status: 400 },
       );
     }
 
@@ -321,7 +354,8 @@ export async function POST(
       provider: carrier,
       orderId: order.id,
       reference: `Equishopper ${order.id}`,
-      weight: Math.round(weightGrams),
+      weight: directDao ? realWeight : Math.round(weightGrams),
+      ...(directDao ? { dimensionsCm: dimensions } : {}),
       parcelShopId: order.shipping_service_point_id.trim(),
 
       sender: {
@@ -345,10 +379,11 @@ export async function POST(
       },
     };
 
-    // Kun de NYE transportører reserveres atomisk før en betalingspligtig
-    // booking. DAO's eksisterende bookingsflow ændres ikke.
+    // Direct DAO and all non-DAO bookings claim an atomic booking lock.
+    // Old Shipmondo DAO keeps its existing behavior until cutover.
+    const shouldLockBooking = carrier !== "dao" || directDao;
     const bookingStartedAt = new Date().toISOString();
-    if (carrier !== "dao") {
+    if (shouldLockBooking) {
       const { data: claim, error: claimError } = await supabaseAdmin
         .from("orders")
         .update({ shipping_booking_started_at: bookingStartedAt })
@@ -362,7 +397,7 @@ export async function POST(
       if (claimError) throw claimError;
       if (!claim) {
         return NextResponse.json(
-          { error: "Fragtbookingen er allerede i gang eller skal kontrolleres hos Shipmondo." },
+          { error: "Fragtbookingen er allerede i gang eller kræver manuel kontrol hos fragtfirmaet." },
           { status: 409 },
         );
       }
@@ -407,7 +442,7 @@ export async function POST(
 
     const orderUpdate = {
       shipping_carrier: carrier,
-      ...(carrier !== "dao" ? { shipping_booking_started_at: null } : {}),
+      ...(shouldLockBooking ? { shipping_booking_started_at: null } : {}),
       tracking_number:
         shipment.trackingNumber?.trim() || null,
       shipping_shipment_id:
@@ -429,7 +464,7 @@ export async function POST(
 
     if (updateError) {
       console.error(
-        "Shipmondo-forsendelsen blev oprettet, men ordren kunne ikke opdateres:",
+        "Forsendelsen blev oprettet, men ordren kunne ikke opdateres:",
         {
           orderId: order.id,
           shipmentId: shipment.shipmentId,
@@ -440,7 +475,7 @@ export async function POST(
       return NextResponse.json(
         {
           error:
-            "Forsendelsen blev oprettet hos Shipmondo, men kunne ikke gemmes på ordren. Opret ikke en ny forsendelse, før den eksisterende er kontrolleret i Shipmondo.",
+            "Forsendelsen blev oprettet hos fragtfirmaet, men kunne ikke gemmes på ordren. Opret ikke en ny forsendelse, før den eksisterende er kontrolleret.",
           shipmentId: shipment.shipmentId,
           trackingNumber: shipment.trackingNumber,
           trackingUrl: shipment.trackingUrl,
