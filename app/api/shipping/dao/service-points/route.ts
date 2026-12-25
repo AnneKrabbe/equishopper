@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { shipmondoRequest } from "@/lib/shipping/shipmondo";
+import { getDaoParcelShops, isDaoDirectEnabled } from "@/lib/shipping/dao-direct";
 
 export const runtime = "nodejs";
 
@@ -99,6 +100,24 @@ export async function GET(
      *
      * DAO_STS = daoSHOP / Shop-to-Shop.
      */
+    // When enabled, checkout uses the real DAO shop IDs, not Shipmondo IDs.
+    if (isDaoDirectEnabled()) {
+      const points = await getDaoParcelShops(address, zipCode);
+      return NextResponse.json({
+        servicePoints: points.map((point) => ({
+          id: point.id,
+          name: point.name,
+          address: point.address,
+          postalCode: point.zipCode,
+          city: point.city,
+          distance: point.distance ?? null,
+          latitude: point.latitude ?? null,
+          longitude: point.longitude ?? null,
+          openingHours: point.openingHours ?? [],
+        })),
+      });
+    }
+
     const params = new URLSearchParams({
       carrier_code: "DAO",
       product_code: "DAO_STS",
