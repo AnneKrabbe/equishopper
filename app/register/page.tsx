@@ -657,6 +657,7 @@ if (
       // user_metadata. Se den tilhørende SQL-trigger.
 
       const query = new URLSearchParams({ email });
+      query.set("redirect", safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect")));
 
 
 
