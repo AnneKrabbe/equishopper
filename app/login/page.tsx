@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 
 import Header from "@/components/home/Header";
 import { setAuthPersistence, supabase } from "@/lib/supabase";
+import { safeAuthRedirect } from "@/lib/auth/safe-redirect";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -63,12 +64,7 @@ export default function LoginPage() {
       }
 
       const requestedPath = new URLSearchParams(window.location.search).get("redirect");
-      const supportedDestinations = ["/annoncer", "/favorites", "/soegeagenter"];
-      router.replace(
-        requestedPath && supportedDestinations.includes(requestedPath.split(/[?#]/, 1)[0])
-          ? requestedPath
-          : "/",
-      );
+      router.replace(safeAuthRedirect(requestedPath));
       router.refresh();
     } catch (error) {
       console.error("Kunne ikke logge ind:", error);
@@ -218,7 +214,11 @@ export default function LoginPage() {
                 </p>
 
                 <Link
-                  href="/register"
+                  href={(() => {
+                    const requestedPath = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
+                    const redirect = safeAuthRedirect(requestedPath);
+                    return redirect === "/" ? "/register" : `/register?redirect=${encodeURIComponent(redirect)}`;
+                  })()}
                   className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-[#063f32] px-5 py-3.5 font-semibold text-[#063f32] transition hover:bg-[#063f32] hover:text-white"
                 >
                   Opret bruger
