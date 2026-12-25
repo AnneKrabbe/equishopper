@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/ui/PasswordInput";
+
 
 
 import {
@@ -1025,11 +1027,11 @@ if (
 
                   <FormField label="Adgangskode" required>
 
-                    <input
+                    <PasswordInput
 
                       required
 
-                      type="password"
+                      
 
                       minLength={8}
 
@@ -1043,9 +1045,7 @@ if (
 
                       }
 
-                      className={inputClassName}
-
-                    />
+                      className={inputClassName} />
 
                   </FormField>
 
@@ -1053,11 +1053,11 @@ if (
 
                   <FormField label="Gentag adgangskode" required>
 
-                    <input
+                    <PasswordInput
 
                       required
 
-                      type="password"
+                      
 
                       minLength={8}
 
@@ -1071,9 +1071,7 @@ if (
 
                       }
 
-                      className={inputClassName}
-
-                    />
+                      className={inputClassName} />
 
                   </FormField>
 
