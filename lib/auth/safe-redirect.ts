@@ -15,11 +15,14 @@ export function safeAuthRedirect(value: string | null | undefined): string {
   if (url.origin !== "https://equishopper.dk") return "/";
   const allowed =
     ["/annoncer", "/favorites", "/soegeagenter", "/kurv", "/mine-ordrer"].includes(url.pathname) ||
-    /^\/listing\/[a-f0-9-]{8,40}$/i.test(url.pathname);
+    /^\/listing\/[a-f0-9-]{8,40}$/i.test(url.pathname) ||
+    url.pathname === "/checkout/start";
   if (!allowed) return "/";
-  // Only preserve the intentional buy-resume flag on listing pages.
-  if (/^\/listing\//.test(url.pathname) && url.searchParams.get("buy") === "1") {
-    return `${url.pathname}?buy=1`;
+  if (url.pathname === "/checkout/start") {
+    const listing = url.searchParams.get("listing") || "";
+    return /^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(listing)
+      ? `/checkout/start?listing=${encodeURIComponent(listing)}`
+      : "/";
   }
   return url.pathname;
 }
