@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
+import { syncDirectDaoDeliveries } from "@/lib/shipping/dao-tracking-sync";
 import { createClient } from "@supabase/supabase-js";
 
 import {
@@ -613,6 +614,16 @@ export async function GET(req: NextRequest) {
           status: 401,
         },
       );
+    }
+
+    // First import direct DAO collection events, so the existing 48-hour
+    // payout logic below can process them. Never block payouts for other
+    // carriers if DAO is temporarily unavailable.
+    try {
+      const daoSync = await syncDirectDaoDeliveries();
+      if (!daoSync.skipped) console.info("[auto-payout] DAO tracking:", daoSync);
+    } catch (error) {
+      console.error("[auto-payout] DAO tracking fejlede:", error);
     }
 
     const nowIso = new Date().toISOString();
