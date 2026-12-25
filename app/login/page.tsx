@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/ui/PasswordInput";
+
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -155,9 +157,9 @@ export default function LoginPage() {
                     Adgangskode
                   </label>
 
-                  <input
+                  <PasswordInput
                     id="password"
-                    type="password"
+                    
                     autoComplete="current-password"
                     required
                     minLength={6}
@@ -168,8 +170,7 @@ export default function LoginPage() {
                       setMessage("");
                     }}
                     disabled={isLoading}
-                    className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60"
-                  />
+                    className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60" />
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
