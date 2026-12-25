@@ -126,6 +126,7 @@ export default function SalesPage() {
   const [successMessage, setSuccessMessage] = useState("");
   const [shipmentReminderOrder, setShipmentReminderOrder] = useState<OrderView | null>(null);
   const [packageLimitsConfirmed, setPackageLimitsConfirmed] = useState(false);
+  const [daoDirectMode, setDaoDirectMode] = useState(false);
   const [packedWeightGrams, setPackedWeightGrams] = useState("");
   const [packageLengthCm, setPackageLengthCm] = useState("");
   const [packageHeightCm, setPackageHeightCm] = useState("");
@@ -157,6 +158,15 @@ export default function SalesPage() {
 
   useEffect(() => {
     void loadOrders();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/shipping/dao/direct-status", { cache: "no-store" })
+      .then(async (response) => response.ok ? response.json() as Promise<{ enabled?: boolean }> : null)
+      .then((result) => { if (active) setDaoDirectMode(result?.enabled === true); })
+      .catch(() => { if (active) setDaoDirectMode(false); });
+    return () => { active = false; };
   }, []);
 
   async function loadOrders(options?: { silent?: boolean }) {
@@ -642,7 +652,7 @@ export default function SalesPage() {
                 </>
               )}
             </div>
-            {getShippingCarrier(shipmentReminderOrder.shipping_carrier) === "dao" && (
+            {daoDirectMode && getShippingCarrier(shipmentReminderOrder.shipping_carrier) === "dao" && (
               <div className="mt-4 space-y-3 rounded-2xl border border-[#eadfcb] p-4">
                 <p className="text-sm font-semibold text-[#063f32]">
                   Den færdigpakkede pakkes faktiske vægt og mål
@@ -705,12 +715,13 @@ export default function SalesPage() {
                   setShipmentReminderOrder(null);
                   setPackageLimitsConfirmed(false);
                   void createShipmentCode(order,
-                    getShippingCarrier(order.shipping_carrier) === "dao"
+                    daoDirectMode && getShippingCarrier(order.shipping_carrier) === "dao"
                       ? { packedWeightGrams: weight, dimensionsCm: dims }
                       : undefined,
                   );
                 }}
                 disabled={!packageLimitsConfirmed || (
+                  daoDirectMode &&
                   getShippingCarrier(shipmentReminderOrder.shipping_carrier) === "dao" &&
                   !validDaoParcel
                 )}
