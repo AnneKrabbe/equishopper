@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
 import Header from "@/components/home/Header";
+import { safeAuthRedirect } from "@/lib/auth/safe-redirect";
 
 export default function CheckEmailPage() {
   return (
@@ -19,6 +20,7 @@ function CheckEmailContent() {
 
   const email = searchParams.get("email")?.trim() || "";
   const avatarPending = searchParams.get("avatar") === "pending";
+  const redirect = safeAuthRedirect(searchParams.get("redirect"));
 
   return (
     <>
@@ -100,7 +102,7 @@ function CheckEmailContent() {
 
               <div className="mt-8 grid gap-3 sm:grid-cols-2">
                 <Link
-                  href="/login"
+                  href={redirect === "/" ? "/login" : `/login?redirect=${encodeURIComponent(redirect)}`}
                   className="inline-flex items-center justify-center rounded-full bg-[#d4af37] px-5 py-3.5 font-semibold text-[#063f32] transition hover:bg-[#e1c05a]"
                 >
                   Gå til login
