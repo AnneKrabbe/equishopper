@@ -68,7 +68,7 @@ export default function OrderMessageButton({ orderId, otherParty }: Props) {
         type="button"
         onClick={() => void handleClick()}
         disabled={loading}
-        className="inline-flex items-center justify-center gap-2 rounded-full border border-[#063f32] px-6 py-3 font-semibold text-[#063f32] transition hover:bg-[#f0f6f1] disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex items-center justify-center gap-2 rounded-full bg-[#063f32] px-6 py-3 font-semibold text-white transition hover:bg-[#0b5a47] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#063f32] disabled:cursor-not-allowed disabled:opacity-50"
       >
         <MessageCircle className="h-4 w-4" />
         {loading
