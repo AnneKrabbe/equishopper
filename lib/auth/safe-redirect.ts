@@ -1,0 +1,25 @@
+/**
+ * Restrict post-auth navigation to known, same-site destinations.
+ * Prevents open redirects through ?redirect= when signing in/up.
+ */
+export function safeAuthRedirect(value: string | null | undefined): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
+    return "/";
+  }
+  let url: URL;
+  try {
+    url = new URL(value, "https://equishopper.dk");
+  } catch {
+    return "/";
+  }
+  if (url.origin !== "https://equishopper.dk") return "/";
+  const allowed =
+    ["/annoncer", "/favorites", "/soegeagenter", "/kurv", "/mine-ordrer"].includes(url.pathname) ||
+    /^\/listing\/[a-f0-9-]{8,40}$/i.test(url.pathname);
+  if (!allowed) return "/";
+  // Only preserve the intentional buy-resume flag on listing pages.
+  if (/^\/listing\//.test(url.pathname) && url.searchParams.get("buy") === "1") {
+    return `${url.pathname}?buy=1`;
+  }
+  return url.pathname;
+}
