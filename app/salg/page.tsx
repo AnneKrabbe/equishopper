@@ -126,6 +126,34 @@ export default function SalesPage() {
   const [successMessage, setSuccessMessage] = useState("");
   const [shipmentReminderOrder, setShipmentReminderOrder] = useState<OrderView | null>(null);
   const [packageLimitsConfirmed, setPackageLimitsConfirmed] = useState(false);
+  const [packedWeightGrams, setPackedWeightGrams] = useState("");
+  const [packageLengthCm, setPackageLengthCm] = useState("");
+  const [packageHeightCm, setPackageHeightCm] = useState("");
+  const [packageWidthCm, setPackageWidthCm] = useState("");
+
+  function openShipmentReminder(order: OrderView) {
+    setPackageLimitsConfirmed(false);
+    setPackedWeightGrams("");
+    setPackageLengthCm("");
+    setPackageHeightCm("");
+    setPackageWidthCm("");
+    setShipmentReminderOrder(order);
+  }
+
+  const dims = {
+    length: Number(packageLengthCm),
+    height: Number(packageHeightCm),
+    width: Number(packageWidthCm),
+  };
+  const maxWeight = Number(shipmentReminderOrder?.shipping_max_weight_grams || 0);
+  const weight = Number(packedWeightGrams);
+  const validDaoParcel =
+    packedWeightGrams !== "" &&
+    packageLengthCm !== "" && packageHeightCm !== "" && packageWidthCm !== "" &&
+    Number.isInteger(weight) && weight > 0 && weight <= maxWeight &&
+    [dims.length, dims.height, dims.width].every(
+      (n) => Number.isInteger(n) && n > 0 && n <= 80,
+    ) && dims.length + 2 * (dims.height + dims.width) <= 240;
 
   useEffect(() => {
     void loadOrders();
@@ -367,7 +395,13 @@ export default function SalesPage() {
     }
   }
 
-  async function createShipmentCode(order: OrderView) {
+  async function createShipmentCode(
+    order: OrderView,
+    actualParcel?: {
+      packedWeightGrams: number;
+      dimensionsCm: { length: number; height: number; width: number };
+    },
+  ) {
     if (generatingShipmentCodeOrderId || submittingOrderId) {
       return;
     }
@@ -396,7 +430,7 @@ export default function SalesPage() {
             Authorization: `Bearer ${session.access_token}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ packageLimitsConfirmed: true }),
+          body: JSON.stringify({ packageLimitsConfirmed: true, ...actualParcel }),
         },
       );
 
@@ -608,6 +642,44 @@ export default function SalesPage() {
                 </>
               )}
             </div>
+            {getShippingCarrier(shipmentReminderOrder.shipping_carrier) === "dao" && (
+              <div className="mt-4 space-y-3 rounded-2xl border border-[#eadfcb] p-4">
+                <p className="text-sm font-semibold text-[#063f32]">
+                  Den færdigpakkede pakkes faktiske vægt og mål
+                </p>
+                <p className="text-xs leading-5 text-stone-600">
+                  DAO kræver pakkens faktiske mål. Mål den lukkede pakke og
+                  angiv hele centimeter og vægten i gram.
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    { label: "Vægt (gram)", value: packedWeightGrams, set: setPackedWeightGrams, max: maxWeight },
+                    { label: "Længde (cm)", value: packageLengthCm, set: setPackageLengthCm, max: 80 },
+                    { label: "Bredde (cm)", value: packageWidthCm, set: setPackageWidthCm, max: 80 },
+                    { label: "Højde (cm)", value: packageHeightCm, set: setPackageHeightCm, max: 80 },
+                  ].map((field) => (
+                    <label key={field.label} className="text-xs font-medium text-stone-700">
+                      <span className="mb-1 block">{field.label}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={field.max}
+                        step={1}
+                        required
+                        value={field.value}
+                        onChange={(event) => field.set(event.target.value)}
+                        className="w-full rounded-lg border border-[#eadfcb] bg-white px-3 py-2 text-base text-[#063f32]"
+                      />
+                    </label>
+                  ))}
+                </div>
+                {!validDaoParcel && (
+                  <p className="text-xs text-stone-500">
+                    Udfyld alle fire felter. Længde + omkreds må højst være 240 cm.
+                  </p>
+                )}
+              </div>
+            )}
             <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#eadfcb] p-3 text-sm leading-6 text-stone-700">
               <input
                 type="checkbox"
@@ -632,9 +704,16 @@ export default function SalesPage() {
                   const order = shipmentReminderOrder;
                   setShipmentReminderOrder(null);
                   setPackageLimitsConfirmed(false);
-                  void createShipmentCode(order);
+                  void createShipmentCode(order,
+                    getShippingCarrier(order.shipping_carrier) === "dao"
+                      ? { packedWeightGrams: weight, dimensionsCm: dims }
+                      : undefined,
+                  );
                 }}
-                disabled={!packageLimitsConfirmed}
+                disabled={!packageLimitsConfirmed || (
+                  getShippingCarrier(shipmentReminderOrder.shipping_carrier) === "dao" &&
+                  !validDaoParcel
+                )}
                 className="rounded-full bg-[#d4af37] px-5 py-3 font-semibold text-[#063f32] transition hover:bg-[#e1c05a] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {getShippingCarrier(shipmentReminderOrder.shipping_carrier) === "postnord"
@@ -886,8 +965,7 @@ export default function SalesPage() {
                                       <button
                                         type="button"
                                         onClick={() => {
-                                           setPackageLimitsConfirmed(false);
-                                           setShipmentReminderOrder(order);
+                                           openShipmentReminder(order);
                                          }}
                                         disabled={
                                           generatingShipmentCodeOrderId === order.id ||
