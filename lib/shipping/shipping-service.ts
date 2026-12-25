@@ -9,6 +9,7 @@
  */
 
 import { DaoProvider } from "./dao";
+import { createDirectDaoShipment, isDaoDirectEnabled, isDaoDirectConfigured } from "./dao-direct";
 import { ShopProvider } from "./shop";
 import type {
   ShipmentRequest,
@@ -62,10 +63,8 @@ export type TrackingResult = {
 };
 
 export function isLiveShippingApiEnabled() {
-  return Boolean(
-    process.env.SHIPMONDO_API_USERNAME &&
-      process.env.SHIPMONDO_API_KEY,
-  );
+  return isDaoDirectEnabled() && isDaoDirectConfigured() ||
+    Boolean(process.env.SHIPMONDO_API_USERNAME && process.env.SHIPMONDO_API_KEY);
 }
 
 export function getDefaultShippingCarrier(): ShippingCarrier {
@@ -100,20 +99,22 @@ export async function getShippingQuote(): Promise<ShippingQuote> {
 export async function createShipment(
   request: ShipmentRequest,
 ): Promise<ShipmentResult> {
-  if (!isLiveShippingApiEnabled()) {
-    throw new Error(
-      "Shipmondo API er ikke konfigureret. Kontrollér SHIPMONDO_API_USERNAME og SHIPMONDO_API_KEY.",
-    );
+  const carrier = normalizeShippingCarrier(request.provider);
+  const directDao = carrier === "dao" && isDaoDirectEnabled();
+
+  if (directDao && !isDaoDirectConfigured()) {
+    throw new Error("Direkte DAO er valgt, men DAO API-adgangen er ikke konfigureret.");
+  }
+  if (!directDao && !(process.env.SHIPMONDO_API_USERNAME && process.env.SHIPMONDO_API_KEY)) {
+    throw new Error("Shipmondo API er ikke konfigureret.");
   }
 
-  const carrier = normalizeShippingCarrier(
-    request.provider,
-  );
-
-  // Bevar den eksisterende, testede DAO-adapter uændret.
-  const result = carrier === "dao"
-    ? await new DaoProvider().createShipment(request)
-    : await new ShopProvider(carrier).createShipment(request);
+  // Featureflag: Den eksisterende Shipmondo-vej anvendes, indtil DAO_DIRECT_ENABLED=true.
+  const result = directDao
+    ? await createDirectDaoShipment(request)
+    : carrier === "dao"
+      ? await new DaoProvider().createShipment(request)
+      : await new ShopProvider(carrier).createShipment(request);
 
   return {
     carrier,
