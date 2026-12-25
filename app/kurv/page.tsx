@@ -127,6 +127,8 @@ export default function CartPage() {
   const [items, setItems] = useState<CartRow[]>([]);
   const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>([]);
   const [sellerNames, setSellerNames] = useState<Record<string, string>>({});
+  const [isGuestBuyer, setIsGuestBuyer] = useState(false);
+  const [guestEmail, setGuestEmail] = useState("");
   const [selectedCarrier, setSelectedCarrier] = useState<Carrier>("dao");
   const [selectedPackageId, setSelectedPackageId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -336,6 +338,13 @@ export default function CartPage() {
         return;
       }
 
+      const guest = user.is_anonymous === true;
+      setIsGuestBuyer(guest);
+      if (guest) {
+        setGuestEmail(window.sessionStorage.getItem("equishopper-guest-checkout-email") || "");
+        setShippingMethod("shipping");
+      }
+
       const { data, error } = await supabase
         .from("cart_items")
         .select(`
@@ -418,7 +427,9 @@ export default function CartPage() {
         (row) => row.listing?.pickup_available === false,
       );
 
-      if (shippingUnavailable && !pickupUnavailable) {
+      if (guest) {
+        setShippingMethod("shipping");
+      } else if (shippingUnavailable && !pickupUnavailable) {
         setShippingMethod("pickup");
       } else if (pickupUnavailable && !shippingUnavailable) {
         setShippingMethod("shipping");
@@ -624,6 +635,14 @@ export default function CartPage() {
       );
       return;
     }
+    if (isGuestBuyer && shippingMethod !== "shipping") {
+      setErrorMessage("Gæstekøb understøtter foreløbig kun levering til pakkeshop.");
+      return;
+    }
+    if (isGuestBuyer && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim())) {
+      setErrorMessage("Angiv en gyldig e-mailadresse til din ordrebekræftelse.");
+      return;
+    }
     if (combinedShipping && shippingMethod === "shipping" && !selectedPackage) {
       setErrorMessage("Der er ingen gyldig samlet pakkeklasse for den valgte transportør.");
       return;
@@ -705,6 +724,7 @@ export default function CartPage() {
         },
         body: JSON.stringify({
           cartItemIds: items.map((item) => item.id),
+          ...(isGuestBuyer ? { guestEmail: guestEmail.trim().toLowerCase() } : {}),
           shippingMethod,
           shippingCarrier: selectedCarrier,
           combinedShippingProductId: combinedShipping && shippingMethod === "shipping"
@@ -1013,7 +1033,7 @@ export default function CartPage() {
 
                   <label
                     className={`rounded-2xl border p-4 ${
-                      hasPickupUnavailableItem || submitting
+                      hasPickupUnavailableItem || isGuestBuyer || submitting
                         ? "cursor-not-allowed bg-stone-50 opacity-60"
                         : "cursor-pointer"
                     } ${
@@ -1027,7 +1047,7 @@ export default function CartPage() {
                       name="shippingMethod"
                       value="pickup"
                       checked={shippingMethod === "pickup"}
-                      disabled={hasPickupUnavailableItem || submitting}
+                      disabled={hasPickupUnavailableItem || isGuestBuyer || submitting}
                       onChange={() =>
                         setShippingMethod("pickup")
                       }
@@ -1039,9 +1059,11 @@ export default function CartPage() {
                     </span>
 
                     <span className="mt-1 block pl-6 text-sm text-stone-500">
-                      {hasPickupUnavailableItem
-                        ? "Ikke muligt for en eller flere varer"
-                        : "0 kr. – skriv til sælger for at aftale nærmere om afhentning"}
+                      {isGuestBuyer
+                        ? "Kræver brugeroprettelse"
+                        : hasPickupUnavailableItem
+                          ? "Ikke muligt for en eller flere varer"
+                          : "0 kr. – skriv til sælger for at aftale nærmere om afhentning"}
                     </span>
                   </label>
                 </div>
@@ -1372,6 +1394,20 @@ export default function CartPage() {
                   )}
                 </div>
 
+                {isGuestBuyer && (
+                  <div className="mt-5 rounded-2xl border border-[#eadfcb] bg-[#fbfaf7] p-4">
+                    <label htmlFor="guest-checkout-email" className="block text-sm font-semibold text-[#063f32]">
+                      Din e-mail til ordrebekræftelse
+                    </label>
+                    <input id="guest-checkout-email" type="email" autoComplete="email" required
+                      value={guestEmail} onChange={(event) => {
+                        setGuestEmail(event.target.value);
+                        window.sessionStorage.setItem("equishopper-guest-checkout-email", event.target.value);
+                      }} disabled={submitting}
+                      className="mt-2 w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-base outline-none focus:border-[#063f32]"/>
+                    <p className="mt-2 text-xs leading-5 text-stone-600">Du handler uden at oprette adgangskode. Gem din ordrebekræftelse, da dine gæsteordrer ikke kan tilgås fra en anden enhed.</p>
+                  </div>
+                )}
                 <div className="mt-6 rounded-2xl border border-[#eadfcb] bg-[#fbfaf7] p-4">
                   <label className="flex cursor-pointer items-start gap-3">
                     <input
