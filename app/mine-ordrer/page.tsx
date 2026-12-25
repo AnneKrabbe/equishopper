@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 
 import Header from "@/components/home/Header";
-import ContactSellerButton from "@/components/listings/ContactSellerButton";
+import OrderMessageButton from "@/components/orders/OrderMessageButton";
 import ShippingDocuments from "@/components/orders/ShippingDocuments";
 import { supabase } from "@/lib/supabase";
 
@@ -958,12 +958,10 @@ const response = await fetch("/api/reviews", {
                             </button>
 
                             <div className="flex flex-col gap-3 sm:flex-row">
-                              {order.items[0]?.listing_id && (
-                                <ContactSellerButton
-                                  listingId={order.items[0].listing_id}
-                                  sellerId={order.seller_id}
-                                />
-                              )}
+                              <OrderMessageButton
+                                orderId={order.id}
+                                otherParty="seller"
+                              />
 
                               {activeDisputeId ? (
                                 <Link

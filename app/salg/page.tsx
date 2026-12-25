@@ -21,6 +21,7 @@ import {
 
 import Header from "@/components/home/Header";
 import ShippingDocuments from "@/components/orders/ShippingDocuments";
+import OrderMessageButton from "@/components/orders/OrderMessageButton";
 import { supabase } from "@/lib/supabase";
 
 type FulfillmentStatus =
@@ -1066,6 +1067,10 @@ export default function SalesPage() {
                                 ? "Skjul detaljer"
                                 : "Vis ordre og køberoplysninger"}
                             </button>
+                            <OrderMessageButton
+                              orderId={order.id}
+                              otherParty="buyer"
+                            />
                           </div>
                         </div>
 
