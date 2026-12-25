@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/ui/PasswordInput";
+
 import {
   ChangeEvent,
   FormEvent,
@@ -1619,36 +1621,33 @@ function ChangePasswordForm({ email }: { email: string }) {
         <fieldset disabled={busy} className="max-w-xl space-y-5">
           <input type="hidden" name="username" autoComplete="username" value={email} />
           <FormField label="Nuværende adgangskode" required>
-            <input
-              type="password"
+            <PasswordInput
+              
               autoComplete="current-password"
               required
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
-              className={inputClassName}
-            />
+              className={inputClassName} />
           </FormField>
           <FormField label="Ny adgangskode" hint="Mindst 8 tegn." required>
-            <input
-              type="password"
+            <PasswordInput
+              
               autoComplete="new-password"
               required
               minLength={8}
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
-              className={inputClassName}
-            />
+              className={inputClassName} />
           </FormField>
           <FormField label="Gentag ny adgangskode" required>
-            <input
-              type="password"
+            <PasswordInput
+              
               autoComplete="new-password"
               required
               minLength={8}
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
-              className={inputClassName}
-            />
+              className={inputClassName} />
           </FormField>
           {needsCode && (
             <div className="space-y-3">
