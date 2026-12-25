@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -75,6 +75,7 @@ export default function ListingPageClient({
   const [offerError, setOfferError] = useState("");
 
   const [buyingNow, setBuyingNow] = useState(false);
+  const resumedBuyRef = useRef(false);
   const [buyError, setBuyError] = useState("");
 
   const [listing, setListing] = useState<Listing | null>(null);
@@ -570,6 +571,16 @@ export default function ListingPageClient({
   }
 
 
+  // After login or confirmation, resume the chosen item automatically.
+  // Removing the query flag before calling the cart API prevents repeat bookings.
+  useEffect(() => {
+    if (!listing || !currentUserId || resumedBuyRef.current) return;
+    if (new URLSearchParams(window.location.search).get("buy") !== "1") return;
+    resumedBuyRef.current = true;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    void handleBuyNow();
+  }, [listing, currentUserId]);
+
   async function handleBuyNow() {
     if (!listing || !listing.seller_id || buyingNow) return;
 
@@ -585,7 +596,7 @@ export default function ListingPageClient({
       if (userError) throw userError;
 
       if (!user) {
-        router.push(`/login?redirect=/listing/${listing.id}`);
+        router.push(`/login?redirect=${encodeURIComponent(`/listing/${listing.id}?buy=1`)}`);
         return;
       }
 
