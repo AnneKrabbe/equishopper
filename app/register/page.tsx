@@ -1,6 +1,7 @@
 "use client";
 
 import PasswordInput from "@/components/ui/PasswordInput";
+import { safeAuthRedirect } from "@/lib/auth/safe-redirect";
 
 
 
@@ -507,7 +508,7 @@ export default function RegisterPage() {
 
   options: {
 
-    emailRedirectTo: `${window.location.origin}/login?confirmed=true`,
+    emailRedirectTo: `${window.location.origin}/login?confirmed=true&redirect=${encodeURIComponent(safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect")))}`,
 
     data: profileMetadata,
 
@@ -641,7 +642,7 @@ if (
 
 
 
-        router.replace("/");
+        router.replace(safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect")));
 
         router.refresh();
 
