@@ -106,7 +106,7 @@ function num(value: string | number | null | undefined): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-export async function getDaoParcelShops(address: string, zipCode: string): Promise<ParcelShop[]> {
+export async function getDaoParcelShops(address: string, zipCode: string): Promise<Array<ParcelShop & { openingHours: string[] }>> {
   const res = await daoRequest<{ pakkeshops?: DaoShopRow[] }>(
     "/DAOPakkeshop/FindPakkeshop.php",
     { adresse: address, postnr: zipCode, antal: "5" },
@@ -187,7 +187,7 @@ export async function createDirectDaoShipment(request: ShipmentRequest): Promise
     // The direct API barcode, not the e-label, is used for tracking.
     shipmentId: `${DIRECT_ID_PREFIX}${barcode}`,
     trackingNumber: eLabelCode,
-    trackingUrl: `https://www.dao.as/find-pakke?stregkode=${encodeURIComponent(barcode)}`,
+    trackingUrl: "https://dao.as/find-din-pakke/",
     labelUrl: "",
     status: "label_created",
   };
