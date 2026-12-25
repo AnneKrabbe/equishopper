@@ -221,8 +221,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const buyerEmail =
-      buyerAuthData.user?.email ?? null;
+    let buyerEmail = buyerAuthData.user?.email ?? null;
+    if (!buyerEmail) {
+      const { data: guest, error: contactError } = await supabaseAdmin
+        .from("orders").select("guest_email").eq("id", order.id).maybeSingle();
+      if (contactError) throw contactError;
+      buyerEmail = guest?.guest_email || null;
+    }
 
     if (!buyerEmail) {
       return NextResponse.json(

@@ -295,8 +295,15 @@ export async function POST(
     const sellerEmail =
       sellerAuthResult.data.user?.email?.trim() ?? "";
 
-    const buyerEmail =
+    let buyerEmail =
       buyerAuthResult.data.user?.email?.trim() ?? "";
+    if (!buyerEmail) {
+      // Anonymous guest orders store a contact address on the order itself.
+      const { data: guestOrder, error: guestError } = await supabaseAdmin
+        .from("orders").select("guest_email").eq("id", order.id).maybeSingle();
+      if (guestError) throw new Error("Gæstens kontaktmail kunne ikke hentes.");
+      buyerEmail = guestOrder?.guest_email?.trim() || "";
+    }
 
     if (!sellerEmail) {
       return NextResponse.json(

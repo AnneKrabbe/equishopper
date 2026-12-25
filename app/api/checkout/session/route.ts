@@ -8,6 +8,7 @@ import { calculateBuyerProtectionOere, calculateShippingOere } from "@/lib/check
 
 type CheckoutBody = {
   cartItemIds?: string[];
+  guestEmail?: string;
   shippingMethod?: "shipping" | "pickup";
   shippingCarrier?: "dao" | "gls" | "postnord";
   fullName?: string;
@@ -270,6 +271,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Guest buyers have a temporary Supabase auth ID, but no email/password.
+    // The feature remains server-disabled until anonymous RLS, profiles,
+    // support access and the orders migration have all been tested.
+    const isGuest = user.is_anonymous === true;
+    const guestEmail = isGuest ? body.guestEmail?.trim().toLowerCase() || "" : "";
+    if (isGuest && process.env.GUEST_CHECKOUT_ENABLED !== "true") {
+      return NextResponse.json({ error: "Gæstekøb er ikke aktiveret endnu." }, { status: 503 });
+    }
+    if (isGuest && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail) || guestEmail.length > 254)) {
+      return NextResponse.json({ error: "Angiv en gyldig e-mail til ordrebekræftelse." }, { status: 400 });
+    }
+    if (isGuest && body.shippingMethod !== "shipping") {
+      return NextResponse.json({ error: "Gæstekøb understøtter foreløbig kun forsendelse til pakkeshop." }, { status: 400 });
+    }
+
     const { error: expiryError } = await supabaseAdmin.rpc(
       "expire_cart_reservations", { p_buyer_id: user.id },
     );
@@ -504,6 +520,7 @@ export async function POST(request: NextRequest) {
     } = await supabaseAdmin
       .from("orders")
       .update({
+        ...(isGuest ? { guest_email: guestEmail } : {}),
         shipping_price:
           shippingSnapshot.shippingPrice,
         buyer_protection_fee: buyerProtectionFee,
@@ -738,7 +755,7 @@ export async function POST(request: NextRequest) {
           order.id,
 
         customer_email:
-          user.email || undefined,
+          (isGuest ? guestEmail : user.email) || undefined,
 
         success_url:
           `${appUrl}/checkout/success` +
@@ -756,6 +773,8 @@ export async function POST(request: NextRequest) {
 
           buyer_id:
             order.buyer_id,
+
+          ...(isGuest ? { checkout_kind: "guest" } : {}),
 
           seller_id:
             order.seller_id,

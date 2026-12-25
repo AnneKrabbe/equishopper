@@ -1,11 +1,14 @@
 "use client";
 
+import PasswordInput from "@/components/ui/PasswordInput";
+
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import Header from "@/components/home/Header";
 import { setAuthPersistence, supabase } from "@/lib/supabase";
+import { safeAuthRedirect } from "@/lib/auth/safe-redirect";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -61,12 +64,7 @@ export default function LoginPage() {
       }
 
       const requestedPath = new URLSearchParams(window.location.search).get("redirect");
-      const supportedDestinations = ["/annoncer", "/favorites", "/soegeagenter"];
-      router.replace(
-        requestedPath && supportedDestinations.includes(requestedPath.split(/[?#]/, 1)[0])
-          ? requestedPath
-          : "/",
-      );
+      router.replace(safeAuthRedirect(requestedPath));
       router.refresh();
     } catch (error) {
       console.error("Kunne ikke logge ind:", error);
@@ -155,9 +153,9 @@ export default function LoginPage() {
                     Adgangskode
                   </label>
 
-                  <input
+                  <PasswordInput
                     id="password"
-                    type="password"
+                    
                     autoComplete="current-password"
                     required
                     minLength={6}
@@ -168,8 +166,7 @@ export default function LoginPage() {
                       setMessage("");
                     }}
                     disabled={isLoading}
-                    className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60"
-                  />
+                    className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60" />
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -218,6 +215,13 @@ export default function LoginPage() {
 
                 <Link
                   href="/register"
+                  onClick={(event) => {
+                    const redirect = safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect"));
+                    if (redirect !== "/") {
+                      event.preventDefault();
+                      router.push(`/register?redirect=${encodeURIComponent(redirect)}`);
+                    }
+                  }}
                   className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-[#063f32] px-5 py-3.5 font-semibold text-[#063f32] transition hover:bg-[#063f32] hover:text-white"
                 >
                   Opret bruger

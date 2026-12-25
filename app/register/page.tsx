@@ -1,5 +1,8 @@
 "use client";
 
+import PasswordInput from "@/components/ui/PasswordInput";
+import { safeAuthRedirect } from "@/lib/auth/safe-redirect";
+
 
 
 import {
@@ -505,7 +508,7 @@ export default function RegisterPage() {
 
   options: {
 
-    emailRedirectTo: `${window.location.origin}/login?confirmed=true`,
+    emailRedirectTo: `${window.location.origin}/login?confirmed=true&redirect=${encodeURIComponent(safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect")))}`,
 
     data: profileMetadata,
 
@@ -639,7 +642,7 @@ if (
 
 
 
-        router.replace("/");
+        router.replace(safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect")));
 
         router.refresh();
 
@@ -654,6 +657,7 @@ if (
       // user_metadata. Se den tilhørende SQL-trigger.
 
       const query = new URLSearchParams({ email });
+      query.set("redirect", safeAuthRedirect(new URLSearchParams(window.location.search).get("redirect")));
 
 
 
@@ -1025,11 +1029,11 @@ if (
 
                   <FormField label="Adgangskode" required>
 
-                    <input
+                    <PasswordInput
 
                       required
 
-                      type="password"
+                      
 
                       minLength={8}
 
@@ -1043,9 +1047,7 @@ if (
 
                       }
 
-                      className={inputClassName}
-
-                    />
+                      className={inputClassName} />
 
                   </FormField>
 
@@ -1053,11 +1055,11 @@ if (
 
                   <FormField label="Gentag adgangskode" required>
 
-                    <input
+                    <PasswordInput
 
                       required
 
-                      type="password"
+                      
 
                       minLength={8}
 
@@ -1071,9 +1073,7 @@ if (
 
                       }
 
-                      className={inputClassName}
-
-                    />
+                      className={inputClassName} />
 
                   </FormField>
 

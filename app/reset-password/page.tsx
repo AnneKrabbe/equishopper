@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/ui/PasswordInput";
+
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import {
@@ -338,9 +340,9 @@ export default function ResetPasswordPage() {
                         Ny adgangskode
                       </label>
 
-                      <input
+                      <PasswordInput
                         id="password"
-                        type="password"
+                        
                         autoComplete="new-password"
                         required
                         minLength={8}
@@ -350,8 +352,7 @@ export default function ResetPasswordPage() {
                           setErrorMessage("");
                         }}
                         disabled={formDisabled}
-                        className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60"
-                      />
+                        className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60" />
                     </div>
 
                     <div>
@@ -362,9 +363,9 @@ export default function ResetPasswordPage() {
                         Gentag adgangskode
                       </label>
 
-                      <input
+                      <PasswordInput
                         id="confirmPassword"
-                        type="password"
+                        
                         autoComplete="new-password"
                         required
                         minLength={8}
@@ -376,8 +377,7 @@ export default function ResetPasswordPage() {
                           setErrorMessage("");
                         }}
                         disabled={formDisabled}
-                        className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60"
-                      />
+                        className="w-full rounded-2xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-800 outline-none transition focus:border-[#0b5a47] focus:ring-4 focus:ring-[#0b5a47]/10 disabled:opacity-60" />
                     </div>
 
                     {errorMessage && (

@@ -126,6 +126,9 @@ export default function CartPage() {
 
   const [items, setItems] = useState<CartRow[]>([]);
   const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>([]);
+  const [sellerNames, setSellerNames] = useState<Record<string, string>>({});
+  const [isGuestBuyer, setIsGuestBuyer] = useState(false);
+  const [guestEmail, setGuestEmail] = useState("");
   const [selectedCarrier, setSelectedCarrier] = useState<Carrier>("dao");
   const [selectedPackageId, setSelectedPackageId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -335,6 +338,13 @@ export default function CartPage() {
         return;
       }
 
+      const guest = user.is_anonymous === true;
+      setIsGuestBuyer(guest);
+      if (guest) {
+        setGuestEmail(window.sessionStorage.getItem("equishopper-guest-checkout-email") || "");
+        setShippingMethod("shipping");
+      }
+
       const { data, error } = await supabase
         .from("cart_items")
         .select(`
@@ -384,6 +394,20 @@ export default function CartPage() {
 
       setItems(validRows);
 
+      // Presentation-only seller names. Missing profiles never block checkout.
+      const sellerIds = [...new Set(validRows.map((row) => row.listing!.seller_id))];
+      if (sellerIds.length) {
+        const { data: sellerProfiles } = await supabase
+          .from("profiles")
+          .select("id, username, full_name")
+          .in("id", sellerIds);
+        setSellerNames(Object.fromEntries(
+          (sellerProfiles ?? []).map((p) => [p.id, p.username || p.full_name || "Sælger"]),
+        ));
+      } else {
+        setSellerNames({});
+      }
+
       // Fragtpriser hentes fra samme tabel som checkout-serveren.
       const { data: products, error: shippingOptionsError } = await supabase
         .from("shipping_products")
@@ -403,7 +427,9 @@ export default function CartPage() {
         (row) => row.listing?.pickup_available === false,
       );
 
-      if (shippingUnavailable && !pickupUnavailable) {
+      if (guest) {
+        setShippingMethod("shipping");
+      } else if (shippingUnavailable && !pickupUnavailable) {
         setShippingMethod("pickup");
       } else if (pickupUnavailable && !shippingUnavailable) {
         setShippingMethod("shipping");
@@ -460,8 +486,22 @@ export default function CartPage() {
     [items],
   );
 
-  const singleSeller = items.length > 0 &&
-    new Set(items.map((item) => item.listing?.seller_id)).size === 1;
+  const sellerGroups = useMemo(() => {
+    const groups = new Map<string, CartRow[]>();
+    for (const item of items) {
+      const sellerId = item.listing?.seller_id ?? "";
+      const group = groups.get(sellerId) ?? [];
+      group.push(item);
+      groups.set(sellerId, group);
+    }
+    return [...groups.entries()].map(([sellerId, groupItems], index) => ({
+      sellerId,
+      items: groupItems,
+      name: sellerNames[sellerId] || `Sælger ${index + 1}`,
+      subtotal: groupItems.reduce((sum, item) => sum + getEffectivePrice(item), 0),
+    }));
+  }, [items, sellerNames]);
+  const singleSeller = sellerGroups.length === 1;
   const combinedShipping = singleSeller && items.length > 1;
 
   // Samme vægtklasse som varen er oprettet med; ingen manuelt angivet pris.
@@ -496,9 +536,12 @@ export default function CartPage() {
   const shippingTotal = shippingMethod === "shipping" && shippingProduct
     ? calculateShippingOere(shippingProduct.price_amount) / 100
     : 0;
-  const buyerProtectionFee = items.length > 0
-    ? calculateBuyerProtectionOere(Math.round(subtotal * 100)) / 100
-    : 0;
+  // Each seller requires a separate order and per-order buyer protection.
+  const buyerProtectionFee = sellerGroups.reduce(
+    (total, group) =>
+      total + calculateBuyerProtectionOere(Math.round(group.subtotal * 100)) / 100,
+    0,
+  );
   const total = roundCurrency(subtotal + shippingTotal + buyerProtectionFee);
 
   const hasPickupUnavailableItem = items.some(
@@ -587,7 +630,17 @@ export default function CartPage() {
 
     if (items.length === 0 || submitting || removingId) return;
     if (!singleSeller) {
-      setErrorMessage("Kurven kan endnu kun betales med varer fra én sælger ad gangen.");
+      setErrorMessage(
+        "Flere sælgere kræver en separat, sikker ordre og fragtberegning pr. sælger. Samlet betaling er endnu ikke aktiveret.",
+      );
+      return;
+    }
+    if (isGuestBuyer && shippingMethod !== "shipping") {
+      setErrorMessage("Gæstekøb understøtter foreløbig kun levering til pakkeshop.");
+      return;
+    }
+    if (isGuestBuyer && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim())) {
+      setErrorMessage("Angiv en gyldig e-mailadresse til din ordrebekræftelse.");
       return;
     }
     if (combinedShipping && shippingMethod === "shipping" && !selectedPackage) {
@@ -671,6 +724,7 @@ export default function CartPage() {
         },
         body: JSON.stringify({
           cartItemIds: items.map((item) => item.id),
+          ...(isGuestBuyer ? { guestEmail: guestEmail.trim().toLowerCase() } : {}),
           shippingMethod,
           shippingCarrier: selectedCarrier,
           combinedShippingProductId: combinedShipping && shippingMethod === "shipping"
@@ -790,6 +844,19 @@ export default function CartPage() {
                   Start betalingen inden fristen.
                 </p>
 
+                {sellerGroups.length > 1 && (
+                  <div className="mt-5 space-y-3">
+                    {sellerGroups.map((group) => (
+                      <div key={group.sellerId} className="rounded-2xl bg-[#edf5f0] p-4 text-sm">
+                        <p className="font-semibold text-[#063f32]">{group.name}</p>
+                        <p className="mt-1 text-stone-700">
+                          {group.items.length} {group.items.length === 1 ? "vare" : "varer"} · {formatMoney(group.subtotal)}
+                        </p>
+                        <p className="mt-1 text-xs text-stone-600">Denne sælger skal have sin egen ordre og fragt.</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-5 divide-y divide-[#eadfcb]">
                   {items.map((item) => {
                     const listing = item.listing!;
@@ -914,7 +981,15 @@ export default function CartPage() {
                 </div>
               </section>
 
-              <section className="rounded-[28px] border border-[#eadfcb] bg-white p-5 shadow-sm md:p-7">
+              {!singleSeller && (
+                <div className="rounded-[28px] border border-[#d4af37] bg-[#fbf6e8] p-5 text-sm leading-6 text-[#063f32]">
+                  <p className="font-semibold">Din kurv indeholder varer fra {sellerGroups.length} sælgere.</p>
+                  <p className="mt-2">Hver sælger skal have sin egen ordre, pakkeshop og fragtpris.
+                    Vi er ved at færdiggøre en sikker samlet betaling, så du ikke bliver opkrævet forkert.
+                    Dine varer bliver i kurven imens.</p>
+                </div>
+              )}
+              {singleSeller && <section className="rounded-[28px] border border-[#eadfcb] bg-white p-5 shadow-sm md:p-7">
                 <h2 className="font-serif text-2xl text-[#063f32]">
                   Levering
                 </h2>
@@ -958,7 +1033,7 @@ export default function CartPage() {
 
                   <label
                     className={`rounded-2xl border p-4 ${
-                      hasPickupUnavailableItem || submitting
+                      hasPickupUnavailableItem || isGuestBuyer || submitting
                         ? "cursor-not-allowed bg-stone-50 opacity-60"
                         : "cursor-pointer"
                     } ${
@@ -972,7 +1047,7 @@ export default function CartPage() {
                       name="shippingMethod"
                       value="pickup"
                       checked={shippingMethod === "pickup"}
-                      disabled={hasPickupUnavailableItem || submitting}
+                      disabled={hasPickupUnavailableItem || isGuestBuyer || submitting}
                       onChange={() =>
                         setShippingMethod("pickup")
                       }
@@ -984,9 +1059,11 @@ export default function CartPage() {
                     </span>
 
                     <span className="mt-1 block pl-6 text-sm text-stone-500">
-                      {hasPickupUnavailableItem
-                        ? "Ikke muligt for en eller flere varer"
-                        : "0 kr. – skriv til sælger for at aftale nærmere om afhentning"}
+                      {isGuestBuyer
+                        ? "Kræver brugeroprettelse"
+                        : hasPickupUnavailableItem
+                          ? "Ikke muligt for en eller flere varer"
+                          : "0 kr. – skriv til sælger for at aftale nærmere om afhentning"}
                     </span>
                   </label>
                 </div>
@@ -1223,7 +1300,7 @@ export default function CartPage() {
                     placeholder="Eksempel: Jeg er hjemme efter kl. 16"
                   />
                 </label>
-              </section>
+              </section>}
             </div>
 
             <aside className="self-start lg:sticky lg:top-28">
@@ -1238,10 +1315,13 @@ export default function CartPage() {
                     value={subtotal}
                   />
 
-                  <SummaryRow
-                    label="Fragt"
-                    value={shippingTotal}
-                  />
+                  {singleSeller ? (
+                    <SummaryRow label="Fragt" value={shippingTotal} />
+                  ) : (
+                    <p className="flex items-center justify-between text-stone-600">
+                      <span>Fragt pr. sælger</span><span>Beregnes separat</span>
+                    </p>
+                  )}
                   {combinedShipping && shippingMethod === "shipping" && (
                     <div className="rounded-2xl border border-[#eadfcb] bg-[#fcfaf6] p-4">
                       <p className="font-semibold text-[#063f32]">Samlet fragt med {CARRIER_LABEL[selectedCarrier]}</p>
@@ -1299,7 +1379,7 @@ export default function CartPage() {
                   <div className="my-4 border-t border-[#eadfcb]" />
 
                   <div className="flex items-center justify-between text-lg font-semibold text-[#063f32]">
-                    <span>I alt</span>
+                    <span>{singleSeller ? "I alt" : "Foreløbigt i alt"}</span>
                     <span>
                       {total.toLocaleString("da-DK", {
                         minimumFractionDigits:
@@ -1309,8 +1389,25 @@ export default function CartPage() {
                       kr.
                     </span>
                   </div>
+                  {!singleSeller && (
+                    <p className="text-xs text-stone-500">Beløbet er uden fragt. Fragt og køberbeskyttelse beregnes separat pr. sælger.</p>
+                  )}
                 </div>
 
+                {isGuestBuyer && (
+                  <div className="mt-5 rounded-2xl border border-[#eadfcb] bg-[#fbfaf7] p-4">
+                    <label htmlFor="guest-checkout-email" className="block text-sm font-semibold text-[#063f32]">
+                      Din e-mail til ordrebekræftelse
+                    </label>
+                    <input id="guest-checkout-email" type="email" autoComplete="email" required
+                      value={guestEmail} onChange={(event) => {
+                        setGuestEmail(event.target.value);
+                        window.sessionStorage.setItem("equishopper-guest-checkout-email", event.target.value);
+                      }} disabled={submitting}
+                      className="mt-2 w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-base outline-none focus:border-[#063f32]"/>
+                    <p className="mt-2 text-xs leading-5 text-stone-600">Du handler uden at oprette adgangskode. Gem din ordrebekræftelse, da dine gæsteordrer ikke kan tilgås fra en anden enhed.</p>
+                  </div>
+                )}
                 <div className="mt-6 rounded-2xl border border-[#eadfcb] bg-[#fbfaf7] p-4">
                   <label className="flex cursor-pointer items-start gap-3">
                     <input
@@ -1344,6 +1441,7 @@ export default function CartPage() {
                 <button
                   type="submit"
                   disabled={
+                    !singleSeller ||
                     submitting ||
                     removingId !== null ||
                     !acceptedTerms ||
@@ -1362,7 +1460,9 @@ export default function CartPage() {
 
                   {submitting
                     ? "Åbner sikker betaling..."
-                    : "Gå til sikker betaling"}
+                    : singleSeller
+                      ? "Gå til sikker betaling"
+                      : "Betaling for flere sælgere er ikke klar endnu"}
                 </button>
 
                 <div className="mt-4 rounded-2xl border border-[#eadfcb] bg-[#fbfaf7] p-4">

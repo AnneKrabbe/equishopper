@@ -296,7 +296,7 @@ async function handleCheckoutPaid(
   }
 
   try {
-    await sendPaidOrderEmails(order);
+    await sendPaidOrderEmails(order, session.customer_details?.email ?? session.customer_email ?? null);
   } catch (emailError) {
     console.error(
       "Ordren blev betalt, men e-mails kunne ikke sendes:",
@@ -310,6 +310,7 @@ async function handleCheckoutPaid(
 
 async function sendPaidOrderEmails(
   order: PaidOrderRow,
+  checkoutEmail?: string | null,
 ) {
   const { data: itemsData, error: itemsError } =
     await supabaseAdmin
@@ -464,8 +465,15 @@ async function sendPaidOrderEmails(
     );
   }
 
-  const buyerEmail =
-    buyerAuthData.user?.email ?? null;
+  let buyerEmail = buyerAuthData.user?.email ?? null;
+  if (!buyerEmail) {
+    // Anonymous guests have no email identity in Supabase Auth.
+    // The address is stored on the order when guest checkout begins.
+    const { data: contact, error: contactError } = await supabaseAdmin
+      .from("orders").select("guest_email").eq("id", order.id).maybeSingle();
+    if (contactError) console.error("Gæstemail kunne ikke hentes:", contactError.message);
+    buyerEmail = contact?.guest_email || checkoutEmail || null;
+  }
 
   const sellerEmail =
     sellerAuthData.user?.email ?? null;

@@ -43,14 +43,22 @@ function formatDkk(amountInOre: number) {
   }).format(amountInOre / 100);
 }
 
-async function getAuthEmail(userId: string) {
+async function getAuthEmail(userId: string, guestOrderId?: string) {
   const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
 
   if (error) {
     throw new Error(`Kunne ikke hente brugerens e-mail: ${error.message}`);
   }
 
-  return data.user?.email ?? null;
+  if (data.user?.email) return data.user.email;
+  if (guestOrderId) {
+    const { data: guest, error: contactError } = await supabaseAdmin
+      .from("orders").select("guest_email").eq("id", guestOrderId)
+      .eq("buyer_id", userId).maybeSingle();
+    if (contactError) throw contactError;
+    return guest?.guest_email || null;
+  }
+  return null;
 }
 
 async function ensureReviewNotification(orderId: string) {
@@ -184,7 +192,9 @@ async function ensureReviewReminderEmail(orderId: string) {
       throw itemResult.error;
     }
 
-    const buyerEmail = buyerAuthResult.data.user?.email ?? null;
+    const buyerEmail = buyerAuthResult.data.user?.email ??
+      (await supabaseAdmin.from("orders").select("guest_email").eq("id", orderId).maybeSingle()).data?.guest_email ??
+      null;
 
     if (!buyerEmail) {
       throw new Error(
@@ -323,7 +333,7 @@ async function sendPayoutEmails(orderId: string) {
         .from("profiles")
         .select("id, full_name")
         .in("id", [order.buyer_id, order.seller_id]),
-      getAuthEmail(order.buyer_id),
+      getAuthEmail(order.buyer_id, order.id),
       getAuthEmail(order.seller_id),
     ]);
 
